@@ -2,7 +2,7 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>খরচের খাতা · Daily Expense Tracker</title>
 <meta name="description" content="আপনার দৈনন্দিন আয়-খরচের হিসাব সহজে রাখুন। ক্যাটাগরি অনুযায়ী সারসংক্ষেপ, ফিল্টার ও চার্ট সহ একটি অফলাইন-সক্ষম হিসাব খাতা।">
 <meta name="theme-color" content="#146B4D">
@@ -105,6 +105,16 @@
       <div id="catLegend" class="cat-legend"></div>
       <div id="statsEmpty" class="empty-state hidden">
         <p>দেখানোর মতো কোনো খরচ নেই</p>
+      </div>
+    </section>
+
+    <section class="stats-card backup-card">
+      <h2>ডেটা ব্যাকআপ</h2>
+      <p>আপনার হিসাব JSON ফাইলে সংরক্ষণ বা আগের ব্যাকআপ থেকে ফিরিয়ে আনুন।</p>
+      <div class="backup-actions">
+        <button id="exportDataBtn" class="mini-btn" type="button">ব্যাকআপ ডাউনলোড</button>
+        <button id="importDataBtn" class="mini-btn" type="button">ব্যাকআপ ইমপোর্ট</button>
+        <input id="importDataInput" type="file" accept="application/json,.json" hidden>
       </div>
     </section>
 
