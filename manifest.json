@@ -1,6 +1,6 @@
 {
-  "name": "খরচের খাতা — Daily Expense Tracker",
-  "short_name": "খরচের খাতা",
+  "name": "Daily Expense Calculation - খরচের খাতা",
+  "short_name": "DXC খরচের খাতা",
   "description": "আপনার দৈনন্দিন আয়-খরচের হিসাব সহজে রাখুন এবং বিশ্লেষণ করুন।",
   "start_url": "./index.html",
   "scope": "./",
