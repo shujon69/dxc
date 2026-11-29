@@ -441,3 +441,9 @@ input{ font-family: inherit; }
 @media (prefers-reduced-motion: reduce){
   *{ animation: none !important; transition: none !important; }
 }
+
+
+/* Data backup controls */
+.backup-card p { margin: 6px 0 14px; color: var(--muted, #718078); font-size: 0.9rem; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.backup-actions .mini-btn { min-height: 42px; padding: 9px 14px; }
