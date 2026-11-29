@@ -53,11 +53,14 @@ function formatDateLabel(dateStr){
   return `${toBanglaNumber(d.getDate())} ${months[d.getMonth()]}, ${toBanglaNumber(d.getFullYear())}`;
 }
 
-function todayISO(){
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0,10);
+function dateToISO(date){
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
+
+function todayISO(){ return dateToISO(new Date()); }
 
 /* ---------------- Storage ---------------- */
 function loadTx(){
@@ -67,7 +70,14 @@ function loadTx(){
   }catch(e){ return []; }
 }
 function saveTx(list){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    return true;
+  } catch (error) {
+    console.error('Could not save transactions:', error);
+    showToast('ডেটা সংরক্ষণ করা যায়নি — স্টোরেজ খালি করুন বা ব্যাকআপ নিন');
+    return false;
+  }
 }
 
 let transactions = loadTx();
@@ -89,7 +99,8 @@ function applyTheme(theme){
   }
 }
 function initTheme(){
-  const saved = localStorage.getItem(THEME_KEY);
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* storage may be disabled */ }
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   applyTheme(saved || (prefersDark ? 'dark' : 'light'));
 }
@@ -97,7 +108,7 @@ document.getElementById('themeToggle').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   const next = cur === 'dark' ? 'light' : 'dark';
   applyTheme(next);
-  localStorage.setItem(THEME_KEY, next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* theme still applies for this session */ }
   renderStats();
 });
 
@@ -281,7 +292,7 @@ function drawTrend(){
   const buckets = [];
   for (let i = days-1; i >= 0; i--){
     const d = new Date(now); d.setDate(d.getDate() - i);
-    const iso = d.toISOString().slice(0,10);
+    const iso = dateToISO(d);
     const sum = transactions.filter(t => t.type==='expense' && t.date === iso).reduce((s,t)=>s+t.amount,0);
     buckets.push({ date: d, sum });
   }
@@ -363,8 +374,14 @@ document.querySelectorAll('.period-tab').forEach(btn => {
 });
 
 document.getElementById('applyCustom').addEventListener('click', () => {
-  customFrom = document.getElementById('dateFrom').value || null;
-  customTo = document.getElementById('dateTo').value || null;
+  const fromValue = document.getElementById('dateFrom').value;
+  const toValue = document.getElementById('dateTo').value;
+  if (fromValue && toValue && fromValue > toValue) {
+    showToast('শুরুর তারিখ শেষ তারিখের আগে দিন');
+    return;
+  }
+  customFrom = fromValue || null;
+  customTo = toValue || null;
   renderTxList();
 });
 
@@ -437,10 +454,11 @@ function openSheet(){
   amountInput.value = '';
   noteInput.value = '';
   dateInput.value = todayISO();
-  selectedType = 'income';
-  selectedCategory = CATEGORIES.income[0].id;
-  document.getElementById('typeIncomeBtn').classList.add('active');
-  document.getElementById('typeExpenseBtn').classList.remove('active');
+  // Open the add sheet with Expense selected by default.
+  selectedType = 'expense';
+  selectedCategory = CATEGORIES.expense[0].id;
+  document.getElementById('typeExpenseBtn').classList.add('active');
+  document.getElementById('typeIncomeBtn').classList.remove('active');
   renderCategoryGrid();
   updateBalanceHint();
   overlay.classList.remove('hidden');
@@ -471,9 +489,14 @@ document.getElementById('typeExpenseBtn').addEventListener('click', () => {
 
 document.getElementById('saveTxBtn').addEventListener('click', () => {
   const amount = parseFloat(amountInput.value);
-  if (!amount || amount <= 0){
+  if (!Number.isFinite(amount) || amount <= 0){
     amountInput.focus();
     showToast('সঠিক পরিমাণ লিখুন');
+    return;
+  }
+  if (!dateInput.value || !/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)) {
+    dateInput.focus();
+    showToast('সঠিক তারিখ নির্বাচন করুন');
     return;
   }
 
@@ -496,11 +519,74 @@ document.getElementById('saveTxBtn').addEventListener('click', () => {
     time: new Date().toTimeString().slice(0,8),
   };
   transactions.push(tx);
-  saveTx(transactions);
+  if (!saveTx(transactions)) {
+    transactions.pop();
+    return;
+  }
   closeSheet();
   renderAll();
   showToast('সংরক্ষণ করা হয়েছে ✓');
 });
+
+/* ---------------- Data backup ---------------- */
+const exportDataBtn = document.getElementById('exportDataBtn');
+const importDataBtn = document.getElementById('importDataBtn');
+const importDataInput = document.getElementById('importDataInput');
+
+if (exportDataBtn) exportDataBtn.addEventListener('click', () => {
+  const payload = { app: 'khoroch-khata', version: 1, exportedAt: new Date().toISOString(), transactions };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `khoroch-khata-backup-${todayISO()}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast('ব্যাকআপ ডাউনলোড শুরু হয়েছে');
+});
+
+if (importDataBtn && importDataInput) {
+  importDataBtn.addEventListener('click', () => importDataInput.click());
+  importDataInput.addEventListener('change', async () => {
+    const file = importDataInput.files && importDataInput.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const incoming = Array.isArray(parsed) ? parsed : parsed && parsed.transactions;
+      if (!Array.isArray(incoming)) throw new Error('Invalid backup format');
+      const valid = incoming.every(t => {
+        if (!t || typeof t.id !== 'string' || !/^[\w-]{1,100}$/.test(t.id)) return false;
+        if (t.type !== 'income' && t.type !== 'expense') return false;
+        const allowedCategories = CATEGORIES[t.type].map(category => category.id);
+        if (!allowedCategories.includes(t.category)) return false;
+        if (!Number.isFinite(Number(t.amount)) || Number(t.amount) <= 0) return false;
+        if (typeof t.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return false;
+        const [year, month, day] = t.date.split('-').map(Number);
+        const parsedDate = new Date(year, month - 1, day);
+        if (parsedDate.getFullYear() !== year || parsedDate.getMonth() !== month - 1 || parsedDate.getDate() !== day) return false;
+        return typeof t.time === 'string' && /^\d{2}:\d{2}:\d{2}$/.test(t.time);
+      });
+      if (!valid) throw new Error('Invalid transaction data');
+      if (!confirm(`ব্যাকআপে ${incoming.length}টি লেনদেন আছে। বর্তমান সব হিসাবের বদলে এগুলো ইমপোর্ট করবেন?`)) return;
+      const normalized = incoming.map(t => ({
+        id: t.id, type: t.type, category: t.category, amount: Number(t.amount),
+        note: typeof t.note === 'string' ? t.note.slice(0, 80) : '', date: t.date, time: t.time
+      }));
+      const previous = transactions;
+      transactions = normalized;
+      if (!saveTx(transactions)) { transactions = previous; return; }
+      renderAll();
+      showToast('ব্যাকআপ সফলভাবে ইমপোর্ট হয়েছে');
+    } catch (error) {
+      console.error('Backup import failed:', error);
+      showToast('ব্যাকআপ ফাইলটি সঠিক নয়');
+    } finally {
+      importDataInput.value = '';
+    }
+  });
+}
 
 /* ---------------- Toast ---------------- */
 let toastTimer = null;
@@ -519,6 +605,6 @@ renderAll();
 /* ---------------- PWA: service worker ---------------- */
 if ('serviceWorker' in navigator){
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
   });
 }
